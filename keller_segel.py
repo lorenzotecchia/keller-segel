@@ -183,6 +183,15 @@ class DimensionalParams:
     # --- Boundary conditions for s (passed through to KellerSegelParams) ---
     s_boundary_dict: Union[float, dict, None] = None  # None → use s_boundary_ug_per_mL uniformly
 
+    # --- Initial condition type ---
+    # "gaussian" : single Gaussian bump at domain centre (default)
+    # "random"   : uniform background + small random perturbations, allowing
+    #              the KS instability to select its natural wavelength and produce
+    #              multi-spot patterns rather than one central aggregate.
+    rho_ic_type: str = "gaussian"
+    rho_random_seed: int = 42
+    rho_random_amplitude: float = 0.05   # perturbation as fraction of rho_background
+
     @property
     def L0_mm(self) -> float:
         """cAMP spatial decay length [mm]: L₀ = √(D_c / β)."""
@@ -241,6 +250,16 @@ class DimensionalParams:
         rho_init_nd = None
         if self.rho_initial_cells_per_mm2 is not None:
             rho_init_nd = np.asarray(self.rho_initial_cells_per_mm2) / rho0
+        elif self.rho_ic_type == "random":
+            # Uniform background + small random perturbations.
+            # Lets the KS instability select its natural wavelength → multi-spot patterns.
+            rng = np.random.default_rng(self.rho_random_seed)
+            noise = rng.uniform(-1.0, 1.0, size=(self.ny, self.nx))
+            rho_phys = self.rho_background_cells_per_mm2 * (
+                1.0 + self.rho_random_amplitude * noise
+            )
+            rho_phys = np.clip(rho_phys, 0.0, self.rho_max_cells_per_mm2)
+            rho_init_nd = rho_phys / rho0   # shape (ny, nx), C-order → ravel() = j*nx+i
 
         # Boundary condition for s: normalise scalar values; pass dict through
         if self.s_boundary_dict is not None:
