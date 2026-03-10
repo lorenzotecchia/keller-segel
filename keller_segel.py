@@ -324,6 +324,33 @@ class DimensionalParams:
             total_time_min=120.0,             # 2 hours to see aggregation
         )
 
+    @classmethod
+    def one_sided_source(cls) -> "DimensionalParams":
+        """Sanity-check preset: nutrient supplied only from the left wall.
+
+        Left edge: Dirichlet s = s_boundary_ug_per_mL.
+        Right, top, bottom: zero-flux (Neumann) — nutrient cannot enter or leave.
+
+        Cells should drift and accumulate toward the left wall, validating
+        that the nutrient gradient drives directional migration.  Uses growth-
+        phase chemotaxis (weak χ) so the dominant transport is nutrient-driven
+        rather than cAMP-driven.
+
+        Literature basis
+        ----------------
+        One-sided nutrient supply is the standard assay for chemotaxis in a
+        nutrient gradient (Adler 1966, J. Bacteriol. 92:121; Lapidus & Schiller
+        1976, Biophys. J. 16:779).  Cells should accumulate at the source wall
+        within ≈1–2 diffusion times T_D = L²/D_s.
+        """
+        return cls(
+            chi_mm2_per_nM_per_min=1.8e-4,   # growth-phase sensitivity (weak)
+            mu_max_per_min=0.002,
+            s_boundary_ug_per_mL=2.0,         # used as normalisation reference
+            s_boundary_dict={"left": 2.0},    # Dirichlet only on left wall
+            total_time_min=600.0,             # 10 hr: ~3 nutrient diffusion times
+        )
+
 
 def create_mesh_and_variables(
     params: KellerSegelParams,

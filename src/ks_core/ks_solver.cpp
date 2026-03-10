@@ -132,9 +132,13 @@ KSSolver::SpMat KSSolver::assemble_s_matrix(VecXd& rhs_s) const {
     std::vector<Triplet> trips;
     trips.reserve(5 * N_);
 
-    auto bc = [&](const std::string& edge) -> double {
+    // Helper: returns true when edge has a Dirichlet BC, sets sv to its value.
+    // Edges absent from the map use zero-flux (Neumann) — no extra diagonal term.
+    auto bc = [&](const std::string& edge, double& sv) -> bool {
         auto it = p_.s_boundary.find(edge);
-        return (it != p_.s_boundary.end()) ? it->second : 0.0;
+        if (it == p_.s_boundary.end()) return false;
+        sv = it->second;
+        return true;
     };
 
     for (int j = 0; j < ny; ++j) {
@@ -142,38 +146,44 @@ KSSolver::SpMat KSSolver::assemble_s_matrix(VecXd& rhs_s) const {
             int    k    = idx(i, j);
             double diag = p_.mu_max * rho_[k];  // sink term
 
-            // West
+            // West: Dirichlet ghost-cell if "left" is in map, else Neumann
+            double sv = 0.0;
             if (i == 0) {
-                double sv = bc("left");
-                diag           += 2.0*Ds/dx2;
-                rhs_s[k]       += 2.0*Ds/dx2 * sv;
+                if (bc("left", sv)) {
+                    diag     += 2.0*Ds/dx2;
+                    rhs_s[k] += 2.0*Ds/dx2 * sv;
+                }
+                // else zero-flux: no extra term
             } else {
                 trips.push_back({k, idx(i-1,j), -Ds/dx2});
                 diag += Ds/dx2;
             }
             // East
             if (i == nx-1) {
-                double sv = bc("right");
-                diag           += 2.0*Ds/dx2;
-                rhs_s[k]       += 2.0*Ds/dx2 * sv;
+                if (bc("right", sv)) {
+                    diag     += 2.0*Ds/dx2;
+                    rhs_s[k] += 2.0*Ds/dx2 * sv;
+                }
             } else {
                 trips.push_back({k, idx(i+1,j), -Ds/dx2});
                 diag += Ds/dx2;
             }
             // South
             if (j == 0) {
-                double sv = bc("bottom");
-                diag           += 2.0*Ds/dy2;
-                rhs_s[k]       += 2.0*Ds/dy2 * sv;
+                if (bc("bottom", sv)) {
+                    diag     += 2.0*Ds/dy2;
+                    rhs_s[k] += 2.0*Ds/dy2 * sv;
+                }
             } else {
                 trips.push_back({k, idx(i,j-1), -Ds/dy2});
                 diag += Ds/dy2;
             }
             // North
             if (j == ny-1) {
-                double sv = bc("top");
-                diag           += 2.0*Ds/dy2;
-                rhs_s[k]       += 2.0*Ds/dy2 * sv;
+                if (bc("top", sv)) {
+                    diag     += 2.0*Ds/dy2;
+                    rhs_s[k] += 2.0*Ds/dy2 * sv;
+                }
             } else {
                 trips.push_back({k, idx(i,j+1), -Ds/dy2});
                 diag += Ds/dy2;
